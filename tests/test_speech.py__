@@ -1,0 +1,33 @@
+"""Speech engine behaviour: tests local offline voice without external network."""
+import os
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import speech  # noqa: E402
+
+
+def test_local_speaker_initialization():
+    sp_ar = speech.Speaker(lang="ar")
+    sp_en = speech.Speaker(lang="en")
+    assert sp_ar.lang == "ar"
+    assert sp_en.lang == "en"
+
+
+def test_local_speech_queue_and_done():
+    sp = speech.Speaker("en")
+    done = threading.Event()
+    # Mock _windows_say to simulate speech playback without system TTS dependency
+    sp._windows_say = lambda text: time.sleep(0.05)
+    sp.say("Test row sonification", on_done=done.set)
+    assert done.wait(2)
+
+
+def test_speech_stop_clears_queue():
+    sp = speech.Speaker("ar")
+    sp._windows_say = lambda text: time.sleep(0.5)
+    sp.say("جملة طويلة جدا")
+    sp.say("جملة تالية")
+    sp.stop()
+    assert sp.q.empty()

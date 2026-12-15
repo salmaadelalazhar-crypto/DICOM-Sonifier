@@ -1,0 +1,97 @@
+import os
+import sys
+import threading
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sonify  # noqa: E402
+
+
+def test_streamed_export_matches_joined_rows(tmp_path):
+    import soundfile as sf
+    img = np.random.default_rng(0).uniform(-1000, 3000, (6, 40)).astype(np.float32)
+    path = str(tmp_path / "out.wav")
+    assert sonify.export_slice_wav(path, img, anatomy="LUNG")
+    data, sr = sf.read(path, dtype="float32")
+    expected = np.concatenate([sonify.row_to_audio(r, anatomy="LUNG") for r in img])
+    info = sf.info(path)
+    assert sr == 48000 and info.subtype == "PCM_24"
+    assert data.shape == expected.shape and np.abs(data - expected).max() < 1e-4
+
+
+def test_cancelled_export_leaves_no_file(tmp_path):
+    cancel = threading.Event()
+    cancel.set()
+    path = str(tmp_path / "out.wav")
+    assert sonify.export_slice_wav(path, np.zeros((4, 10)), cancel=cancel) is False
+    assert os.listdir(tmp_path) == []
+
+
+def test_estimate_512_slice():
+    seconds, size = sonify.estimate_export(512, 512)
+    assert seconds > 0 and size > 0
+
+
+def _write_slice(path, z, inst, uid, value):
+    from pydicom.dataset import FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+    meta = FileMetaDataset()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    ds = FileDataset(path, {}, file_meta=meta, preamble=b"\0" * 128)
+    ds.SeriesInstanceUID = uid
+    ds.InstanceNumber = inst
+    ds.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
+    ds.ImagePositionPatient = [0, 0, z]
+    ds.Rows, ds.Columns = 4, 5
+    ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 16, 15, 0
+    ds.PixelData = np.full((4, 5), value, np.uint16).tobytes()
+    ds.save_as(path, enforce_file_format=True)
+
+
+def _zip(path, files):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for name, src in files:
+            if src is None:
+                z.writestr(name, "hello")
+            else:
+                z.write(src, name)
+
+
+def test_zip_slices_are_sorted_by_scan_position(tmp_path):
+    uid = "1.2.3.4"
+    _write_slice(str(tmp_path / "b.dcm"), 10.0, 3, uid, 30)
+    _write_slice(str(tmp_path / "a.dcm"), 0.0, 1, uid, 10)
+    _write_slice(str(tmp_path / "c.dcm"), 5.0, 2, uid, 20)
+    zp = str(tmp_path / "scan.zip")
+    _zip(zp, [("scan/IM3", str(tmp_path / "b.dcm")), ("scan/x1.dcm", str(tmp_path / "a.dcm")),
+              ("scan/x2.dcm", str(tmp_path / "c.dcm")), ("scan/notes.txt", None),
+              ("__MACOSX/scan/._x1.dcm", None)])
+    vol, skipped, meta = sonify.load_file(zp)
+    assert vol.shape == (3, 4, 5)
+    assert [float(vol[i, 0, 0]) for i in range(3)] == [10, 20, 30]
+    assert skipped == 1
+
+
+def test_zip_without_dicom_gives_clear_message(tmp_path):
+    zp = str(tmp_path / "x.zip")
+    _zip(zp, [("a.txt", None)])
+    try:
+        sonify.load_file(zp)
+        assert False
+    except sonify.LoadError as e:
+        assert e.key == "zip_empty"
+
+
+def test_text_file_is_not_dicom(tmp_path):
+    p = tmp_path / "notes.dcm"
+    p.write_text("hello")
+    try:
+        sonify.load_file(str(p))
+        assert False
+    except sonify.LoadError as e:
+        assert e.key == "not_dicom"
