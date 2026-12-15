@@ -1,0 +1,10 @@
+numpy
+pydicom
+pylibjpeg
+pylibjpeg-libjpeg
+pylibjpeg-openjpeg
+scipy>=1.11
+sounddevice
+soundfile>=0.12
+pyinstaller
+pyttsx3
