@@ -1,0 +1,26 @@
+# CT Scan Sonifier - all libraries used by the app + the PyInstaller build tool
+# Install:  pip install -r requirements.txt
+
+# Core: numbers, CT DICOM reading, audio files (FLAC) and live playback
+numpy>=1.26,<3
+pydicom>=3.0,<4
+soundfile>=0.12.1
+sounddevice>=0.4.6
+
+# Compressed DICOM support (JPEG Lossless / JPEG / JPEG 2000 / RLE),
+# very common in real CT studies
+pylibjpeg>=2.0
+pylibjpeg-libjpeg>=2.1
+pylibjpeg-openjpeg>=2.3
+
+# Offline spoken announcements (Windows SAPI5 voices)
+pyttsx3>=2.90
+comtypes>=1.2; sys_platform == "win32"
+pywin32>=306; sys_platform == "win32"
+
+# Build the Windows desktop app (.exe) in GitHub Actions
+pyinstaller>=6.6
+pyinstaller-hooks-contrib>=2024.6
+
+# Run the test suite before building:  python -m pytest tests
+pytest>=8.0
