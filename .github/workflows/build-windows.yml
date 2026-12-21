@@ -1,0 +1,48 @@
+name: Build Windows Desktop App
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m pytest tests
+
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --windowed --name "CT Scan Sonifier"
+          --collect-all pydicom
+          --collect-all pylibjpeg
+          --collect-all libjpeg
+          --collect-all openjpeg
+          --collect-all sounddevice
+          --collect-all soundfile
+          --hidden-import pyttsx3.drivers
+          --hidden-import pyttsx3.drivers.sapi5
+          --collect-submodules comtypes
+          --hidden-import pythoncom
+          --hidden-import pywintypes
+          main.py
+
+      - name: Smoke test (30 seconds)
+        run: python scripts/smoke_test.py "dist\CT Scan Sonifier\CT Scan Sonifier.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CTScanSonifier-windows
+          path: dist/CT Scan Sonifier
