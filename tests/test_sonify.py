@@ -146,7 +146,7 @@ def test_zip_slices_are_sorted_by_scan_position(tmp_path):
     _zip(zp, [("scan/IM3", str(tmp_path / "b.dcm")), ("scan/x1.dcm", str(tmp_path / "a.dcm")),
               ("scan/x2.dcm", str(tmp_path / "c.dcm")), ("scan/notes.txt", None),
               ("__MACOSX/scan/._x1.dcm", None)])
-    vol, skipped, meta = sonify.load_file(zp)
+    vol, skipped, _ = sonify.load_file(zp)
     assert vol.shape == (3, 4, 5)
     assert [float(vol[i, 0, 0]) for i in range(3)] == [10, 20, 30]
     assert skipped == 1
