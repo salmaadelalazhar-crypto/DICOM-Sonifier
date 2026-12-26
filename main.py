@@ -32,7 +32,6 @@ class App:
         root.minsize(760, 500)
 
         self.vol = None
-        self.meta = {}
         self.anatomy = "UNKNOWN"
         self.modality = "CT"
         self.slice = 0
@@ -233,7 +232,6 @@ class App:
     def _loaded(self, path, vol, skipped, meta):
         self.loading = False
         self.vol = vol
-        self.meta = meta
         self.anatomy = meta.get("anatomy", "UNKNOWN")
         self.modality = meta.get("modality", "CT")
         self.slice = vol.shape[0] // 2 if vol.shape[0] > 1 else 0
